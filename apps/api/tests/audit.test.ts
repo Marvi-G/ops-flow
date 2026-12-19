@@ -214,11 +214,14 @@ describe('Activity log', () => {
         data: { email: `tmp-gone-audit-${stamp}@example.test`, name: 'Soon Gone', passwordHash, memberships: { create: { organizationId: org.id, role: 'member' } } },
       });
       const cookie = await login(person.email, 'password123');
-      const incident = await request(app).post('/api/incidents').set('Cookie', cookie).send({ title: `Left behind ${stamp}`, severity: 'low' });
+      // A project, not an incident: an incident keeps its creator, so that account couldn't be deleted
+      const project = await request(app).post('/api/projects').set('Cookie', cookie).send({ name: `Audit project left ${stamp}` });
 
       await db.user.delete({ where: { id: person.id } });
 
-      const entries = await entriesFor(incident.body.data.id);
+      const entries = await entriesFor(project.body.data.id);
+      await request(app).delete(`/api/projects/${project.body.data.id}`).set('Cookie', admin);
+
       expect(entries).toHaveLength(1);
       expect(entries[0].userId).toBeNull();
       expect(entries[0].user).toBeNull();
