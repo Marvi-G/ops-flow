@@ -34,7 +34,8 @@ export class OrganizationController {
       }
       const org = await organizationService.update(
         req.sessionUser.organizationId,
-        req.body
+        req.body,
+        req.sessionUser.user.id
       );
       sendSuccess(res, org);
     } catch (error) {

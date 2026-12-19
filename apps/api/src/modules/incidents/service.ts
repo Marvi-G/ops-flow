@@ -1,4 +1,5 @@
 import { incidentRepository } from './repository.js';
+import { recordAudit, humanize } from '../audit/record.js';
 import { NotFoundError, ValidationError } from '../../infrastructure/errors.js';
 import type { CreateIncidentInput, UpdateIncidentInput, IncidentQueryInput } from './schemas.js';
 
@@ -34,15 +35,74 @@ export class IncidentService {
 
   async create(organizationId: string, userId: string, input: CreateIncidentInput) {
     await this.assertReferences(organizationId, input);
-    return incidentRepository.create(organizationId, userId, input);
+    const incident = await incidentRepository.create(organizationId, userId, input);
+
+    await recordAudit({
+      organizationId,
+      userId,
+      action: 'created',
+      resourceType: 'incident',
+      resourceId: incident.id,
+      resourceLabel: `INC-${incident.number}`,
+      details: incident.title,
+    });
+
+    return incident;
   }
 
   async update(organizationId: string, id: string, userId: string, input: UpdateIncidentInput) {
     await this.assertReferences(organizationId, input);
+
+    // What it looked like before, to describe what changed
+    const before = await incidentRepository.findById(organizationId, id);
+    if (!before) {
+      throw new NotFoundError('Incident not found');
+    }
+
     const incident = await incidentRepository.update(organizationId, id, userId, input);
 
     if (!incident) {
       throw new NotFoundError('Incident not found');
+    }
+
+    const base = {
+      organizationId,
+      userId,
+      resourceType: 'incident' as const,
+      resourceId: id,
+      resourceLabel: `INC-${incident.number}`,
+    };
+
+    if (input.status !== undefined && input.status !== before.status) {
+      await recordAudit({ ...base, action: 'changed status of', details: `from ${before.status} to ${input.status}` });
+    }
+
+    if (input.severity !== undefined && input.severity !== before.severity) {
+      await recordAudit({ ...base, action: 'changed severity of', details: `from ${before.severity} to ${input.severity}` });
+    }
+
+    if (input.assigneeId !== undefined && input.assigneeId !== before.assigneeId) {
+      if (incident.assignee) {
+        await recordAudit({ ...base, action: 'assigned', details: `to ${incident.assignee.name}` });
+      } else {
+        await recordAudit({ ...base, action: 'unassigned', details: before.assignee ? `from ${before.assignee.name}` : undefined });
+      }
+    }
+
+    if (input.teamId !== undefined && input.teamId !== before.teamId) {
+      await recordAudit({ ...base, action: 'changed the team of', details: `to ${incident.team?.name ?? 'no team'}` });
+    }
+
+    const changed: string[] = [];
+    if (input.title !== undefined && input.title !== before.title) changed.push('title');
+    if (input.description !== undefined && input.description !== (before.description ?? '')) changed.push('description');
+    if (input.serviceIds !== undefined) {
+      const was = before.services.map((s) => s.id).sort().join();
+      const now = incident.services.map((s) => s.id).sort().join();
+      if (was !== now) changed.push('services');
+    }
+    if (changed.length > 0) {
+      await recordAudit({ ...base, action: 'edited', details: `changed ${humanize(changed.join(', '))}` });
     }
 
     return incident;
@@ -54,6 +114,17 @@ export class IncidentService {
     if (!comment) {
       throw new NotFoundError('Incident not found');
     }
+
+    const incident = await incidentRepository.findSummary(organizationId, incidentId);
+
+    await recordAudit({
+      organizationId,
+      userId,
+      action: 'commented on',
+      resourceType: 'incident',
+      resourceId: incidentId,
+      resourceLabel: incident ? `INC-${incident.number}` : undefined,
+    });
 
     return comment;
   }

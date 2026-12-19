@@ -426,3 +426,34 @@ export function serializeIncidentFilters(
 
   return query
 }
+
+/** GET /api/audit */
+export interface ApiAuditEvent {
+  id: string
+  action: string
+  resourceType: string
+  resourceId: string
+  resourceLabel: string | null
+  details: string | null
+  userId: string | null
+  user?: { id: string, name: string, email: string } | null
+  createdAt: string
+}
+
+const ACTIVITY_TYPES: ActivityEvent['resourceType'][] = ['incident', 'project', 'service', 'team', 'user', 'organization']
+
+export function mapAuditEvent(e: ApiAuditEvent): ActivityEvent {
+  return {
+    id: e.id,
+    action: e.action,
+    resourceType: ACTIVITY_TYPES.includes(e.resourceType as ActivityEvent['resourceType'])
+      ? e.resourceType as ActivityEvent['resourceType']
+      : 'organization',
+    resourceId: e.resourceId,
+    resourceLabel: e.resourceLabel ?? '',
+    userId: e.userId ?? '',
+    user: e.user ? { id: e.user.id, name: e.user.name, email: e.user.email, role: 'member', organizationId: '' } : undefined,
+    details: e.details ?? undefined,
+    createdAt: e.createdAt
+  }
+}

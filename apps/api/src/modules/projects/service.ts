@@ -1,4 +1,5 @@
 import { projectRepository } from './repository.js';
+import { recordAudit, humanize } from '../audit/record.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../infrastructure/errors.js';
 import type { CreateProjectInput, UpdateProjectInput } from './schemas.js';
 
@@ -30,26 +31,59 @@ export class ProjectService {
     }
   }
 
-  async create(organizationId: string, input: CreateProjectInput) {
+  async create(organizationId: string, input: CreateProjectInput, actorId: string) {
     await this.assertTeam(organizationId, input.teamId);
     await this.assertNameFree(organizationId, input.name);
 
     const created = await projectRepository.create(organizationId, input);
-    return this.findById(organizationId, created.id);
+    const project = await this.findById(organizationId, created.id);
+
+    await recordAudit({
+      organizationId,
+      userId: actorId,
+      action: 'created',
+      resourceType: 'project',
+      resourceId: project.id,
+      resourceLabel: project.name,
+    });
+
+    return project;
   }
 
-  async update(organizationId: string, id: string, input: UpdateProjectInput) {
-    await this.findById(organizationId, id);
+  async update(organizationId: string, id: string, input: UpdateProjectInput, actorId: string) {
+    const before = await this.findById(organizationId, id);
     await this.assertTeam(organizationId, input.teamId);
     if (input.name) {
       await this.assertNameFree(organizationId, input.name, id);
     }
 
     await projectRepository.update(organizationId, id, input);
-    return this.findById(organizationId, id);
+    const after = await this.findById(organizationId, id);
+
+    const base = {
+      organizationId,
+      userId: actorId,
+      resourceType: 'project' as const,
+      resourceId: id,
+      resourceLabel: after.name,
+    };
+
+    if (input.status !== undefined && input.status !== before.status) {
+      await recordAudit({ ...base, action: 'changed status of', details: `from ${before.status} to ${input.status}` });
+    }
+
+    const changed: string[] = [];
+    if (input.name !== undefined && input.name !== before.name) changed.push('name');
+    if (input.description !== undefined && input.description !== (before.description ?? '')) changed.push('description');
+    if (input.teamId !== undefined && input.teamId !== before.teamId) changed.push('team');
+    if (changed.length > 0) {
+      await recordAudit({ ...base, action: 'updated', details: `changed ${humanize(changed.join(', '))}` });
+    }
+
+    return after;
   }
 
-  async delete(organizationId: string, id: string) {
+  async delete(organizationId: string, id: string, actorId: string) {
     const project = await this.findById(organizationId, id);
 
     // Services would silently lose their project, so the user has to decide what happens to them
@@ -61,6 +95,15 @@ export class ProjectService {
     }
 
     await projectRepository.delete(organizationId, id);
+
+    await recordAudit({
+      organizationId,
+      userId: actorId,
+      action: 'deleted',
+      resourceType: 'project',
+      resourceId: id,
+      resourceLabel: project.name,
+    });
   }
 }
 

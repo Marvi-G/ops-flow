@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import {
   ACTIVE_INCIDENT_STATUSES,
+  activityRepository,
   dashboardRepository,
   incidentRepository,
   serviceRepository
 } from '~/services/repository'
-// Recent activity stays on mock data until the audit log exists (Phase 8)
-import { activityEvents } from '~/services/mock-data'
 import { useSessionStore } from '~/stores/session'
 import { formatRelativeTime } from '~/utils'
-import type { DashboardStats, Incident, Service } from '~/types'
+import type { ActivityEvent, DashboardStats, Incident, Service } from '~/types'
 
 definePageMeta({ layout: 'default' })
 
@@ -23,7 +22,7 @@ const services = ref<Service[]>([])
 const loading = ref(true)
 const loadError = ref('')
 
-const recentActivity = computed(() => activityEvents.slice(0, 6))
+const recentActivity = ref<ActivityEvent[]>([])
 
 const healthyServices = computed(() => services.value.filter(s => s.status === 'operational').length)
 const totalServices = computed(() => services.value.length)
@@ -62,16 +61,18 @@ onMounted(async () => {
     weekStart.setHours(0, 0, 0, 0)
     weekStart.setDate(weekStart.getDate() - 6)
 
-    const [dashboardStats, active, week, allServices] = await Promise.all([
+    const [dashboardStats, active, week, allServices, activity] = await Promise.all([
       dashboardRepository.getStats(),
       incidentRepository.list({ status: ACTIVE_INCIDENT_STATUSES }, { pageSize: 5 }),
       incidentRepository.list({ dateFrom: weekStart.toISOString() }, { pageSize: 100 }),
-      serviceRepository.list()
+      serviceRepository.list(),
+      activityRepository.list({}, { pageSize: 6 })
     ])
     stats.value = dashboardStats
     activeIncidents.value = active.data
     weekIncidents.value = week.data
     services.value = allServices
+    recentActivity.value = activity.data
   } catch (err) {
     loadError.value = err instanceof Error ? err.message : 'Failed to load the dashboard'
   } finally {
@@ -245,23 +246,9 @@ function getGreeting(): string {
           </NuxtLink>
         </div>
         <div class="divide-y divide-neutral-200 dark:divide-neutral-300">
-          <div
-            v-for="event in recentActivity"
-            :key="event.id"
-            class="flex items-start gap-3 px-4 py-3"
-          >
-            <div class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-[10px] font-semibold text-neutral-600 dark:bg-neutral-200 dark:text-neutral-500">
-              {{ event.user?.name.split(' ').map(n => n[0]).join('') }}
-            </div>
-            <div class="min-w-0 flex-1">
-              <p class="text-[13px] text-neutral-700 dark:text-neutral-600">
-                <span class="font-medium text-neutral-900 dark:text-neutral-800">{{ event.user?.name }}</span>
-                {{ event.action }}
-                <span class="font-medium text-neutral-900 dark:text-neutral-800">{{ event.resourceLabel }}</span>
-                <span v-if="event.details" class="text-neutral-500"> {{ event.details }}</span>
-              </p>
-              <p class="mt-0.5 text-[12px] text-neutral-400">{{ formatRelativeTime(event.createdAt) }}</p>
-            </div>
+          <ActivityRow v-for="event in recentActivity" :key="event.id" :event="event" />
+          <div v-if="recentActivity.length === 0" class="px-4 py-8 text-center text-[13px] text-neutral-400">
+            No activity yet
           </div>
         </div>
       </div>

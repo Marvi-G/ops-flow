@@ -1,4 +1,5 @@
 import { organizationRepository } from './repository.js';
+import { recordAudit } from '../audit/record.js';
 import { NotFoundError, ConflictError, ForbiddenError } from '../../infrastructure/errors.js';
 import type {
   CreateOrganizationInput,
@@ -35,7 +36,7 @@ export class OrganizationService {
     return organizationRepository.create(input, ownerId);
   }
 
-  async update(id: string, input: UpdateOrganizationInput) {
+  async update(id: string, input: UpdateOrganizationInput, actorId: string) {
     const org = await this.findById(id);
 
     if (input.slug && input.slug !== org.slug && (await organizationRepository.findBySlug(input.slug))) {
@@ -44,7 +45,24 @@ export class OrganizationService {
 
     await organizationRepository.update(id, input);
     // Read again so the response has the member count the frontend shows
-    return this.findById(id);
+    const updated = await this.findById(id);
+
+    const changed: string[] = [];
+    if (input.name !== undefined && input.name !== org.name) changed.push('name');
+    if (input.slug !== undefined && input.slug !== org.slug) changed.push('slug');
+    if (changed.length > 0) {
+      await recordAudit({
+        organizationId: id,
+        userId: actorId,
+        action: 'updated',
+        resourceType: 'organization',
+        resourceId: id,
+        resourceLabel: updated.name,
+        details: `changed ${changed.join(', ')}`,
+      });
+    }
+
+    return updated;
   }
 
   async getMembers(organizationId: string) {
@@ -89,6 +107,17 @@ export class OrganizationService {
     if (member.role === input.role) return member;
 
     await organizationRepository.updateMemberRole(organizationId, userId, input.role);
+
+    await recordAudit({
+      organizationId,
+      userId: actor.userId,
+      action: 'changed the role of',
+      resourceType: 'user',
+      resourceId: userId,
+      resourceLabel: member.name,
+      details: `from ${member.role} to ${input.role}`,
+    });
+
     return this.findMembership(organizationId, userId);
   }
 
@@ -97,6 +126,16 @@ export class OrganizationService {
     this.assertCanManage(actor, userId, member.role);
 
     await organizationRepository.removeMember(organizationId, userId);
+
+    await recordAudit({
+      organizationId,
+      userId: actor.userId,
+      action: 'removed',
+      resourceType: 'user',
+      resourceId: userId,
+      resourceLabel: member.name,
+      details: 'from the organization',
+    });
   }
 }
 

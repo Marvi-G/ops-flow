@@ -19,6 +19,7 @@ import teamRoutes from './modules/teams/routes.js';
 import projectRoutes from './modules/projects/routes.js';
 import serviceRoutes from './modules/services/routes.js';
 import incidentRoutes from './modules/incidents/routes.js';
+import auditRoutes from './modules/audit/routes.js';
 
 // Load configuration
 const config = loadConfig();
@@ -95,6 +96,7 @@ app.use('/api/teams', teamRoutes);
 app.use('/api/projects', projectRoutes);
 app.use('/api/services', serviceRoutes);
 app.use('/api/incidents', incidentRoutes);
+app.use('/api/audit', auditRoutes);
 
 // Error handling
 app.use(notFoundHandler);

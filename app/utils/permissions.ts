@@ -10,9 +10,10 @@ export type Permission =
   | 'projects.read' | 'projects.create' | 'projects.update' | 'projects.delete'
   | 'services.read' | 'services.manage'
   | 'members.read' | 'members.invite' | 'members.manage'
+  | 'audit.read'
   | 'settings.manage'
 
-const viewer: Permission[] = ['incidents.read', 'projects.read', 'services.read', 'members.read']
+const viewer: Permission[] = ['incidents.read', 'projects.read', 'services.read', 'members.read', 'audit.read']
 
 const member: Permission[] = [
   ...viewer,

@@ -22,7 +22,8 @@ export class UserController {
       }
       const user = await userService.update(
         req.sessionUser.user.id,
-        req.body
+        req.body,
+        req.sessionUser.organizationId
       );
       sendSuccess(res, user);
     } catch (error) {
@@ -38,7 +39,8 @@ export class UserController {
       await userService.changePassword(
         req.sessionUser.user.id,
         req.body,
-        req.cookies?.session
+        req.cookies?.session,
+        req.sessionUser.organizationId
       );
       sendNoContent(res);
     } catch (error) {

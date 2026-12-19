@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { userRepository } from './repository.js';
+import { recordAudit } from '../audit/record.js';
 import { getDatabase } from '../../infrastructure/database/index.js';
 import { getConfig } from '../../config/index.js';
 import { NotFoundError, ForbiddenError, ValidationError } from '../../infrastructure/errors.js';
@@ -26,17 +27,36 @@ export class UserService {
     }
   }
 
-  async update(id: string, input: UpdateUserInput) {
+  async update(id: string, input: UpdateUserInput, organizationId: string) {
     const user = await this.findById(id);
     this.assertNotDemoAccount(user.email);
-    return userRepository.update(id, input);
+
+    const updated = await userRepository.update(id, input);
+
+    if (input.name !== undefined && input.name !== user.name) {
+      await recordAudit({
+        organizationId,
+        userId: id,
+        action: 'changed their name',
+        resourceType: 'user',
+        resourceId: id,
+        details: `from ${user.name} to ${updated.name}`,
+      });
+    }
+
+    return updated;
   }
 
   /**
    * Changes the password and signs the person out everywhere else, so a stolen
    * session stops working. The session making this request stays signed in.
    */
-  async changePassword(userId: string, input: ChangePasswordInput, currentSessionToken: string | undefined) {
+  async changePassword(
+    userId: string,
+    input: ChangePasswordInput,
+    currentSessionToken: string | undefined,
+    organizationId: string
+  ) {
     const db = getDatabase();
     const user = await db.user.findUnique({
       where: { id: userId },
@@ -70,6 +90,14 @@ export class UserService {
         },
       }),
     ]);
+
+    await recordAudit({
+      organizationId,
+      userId,
+      action: 'changed their password',
+      resourceType: 'user',
+      resourceId: userId,
+    });
   }
 
   async findByOrganization(organizationId: string) {

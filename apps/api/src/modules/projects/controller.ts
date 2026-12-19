@@ -37,7 +37,8 @@ export class ProjectController {
       }
       const project = await projectService.create(
         req.sessionUser.organizationId,
-        req.body
+        req.body,
+        req.sessionUser.user.id
       );
       sendCreated(res, project);
     } catch (error) {
@@ -53,7 +54,8 @@ export class ProjectController {
       const project = await projectService.update(
         req.sessionUser.organizationId,
         req.params.id as string,
-        req.body
+        req.body,
+        req.sessionUser.user.id
       );
       sendSuccess(res, project);
     } catch (error) {
@@ -66,7 +68,7 @@ export class ProjectController {
       if (!req.sessionUser) {
         throw new Error('Not authenticated');
       }
-      await projectService.delete(req.sessionUser.organizationId, req.params.id as string);
+      await projectService.delete(req.sessionUser.organizationId, req.params.id as string, req.sessionUser.user.id);
       sendNoContent(res);
     } catch (error) {
       next(error);

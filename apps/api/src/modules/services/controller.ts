@@ -37,7 +37,8 @@ export class ServiceController {
       }
       const service = await serviceService.create(
         req.sessionUser.organizationId,
-        req.body
+        req.body,
+        req.sessionUser.user.id
       );
       sendCreated(res, service);
     } catch (error) {
@@ -53,7 +54,8 @@ export class ServiceController {
       const service = await serviceService.update(
         req.sessionUser.organizationId,
         req.params.id as string,
-        req.body
+        req.body,
+        req.sessionUser.user.id
       );
       sendSuccess(res, service);
     } catch (error) {
@@ -66,7 +68,7 @@ export class ServiceController {
       if (!req.sessionUser) {
         throw new Error('Not authenticated');
       }
-      await serviceService.delete(req.sessionUser.organizationId, req.params.id as string);
+      await serviceService.delete(req.sessionUser.organizationId, req.params.id as string, req.sessionUser.user.id);
       sendNoContent(res);
     } catch (error) {
       next(error);

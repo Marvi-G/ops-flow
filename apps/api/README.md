@@ -337,7 +337,8 @@ Default credentials:
 
 The public login page uses a separate **read-only demo account**, `demo@northstarlabs.io` / `demo`
 (viewer role). The API refuses to change its name or password. The seed creates it. To add it to an
-existing database without wiping data, run `npm run db:add-demo`. On a public deployment, change
+existing database without wiping data, run `npm run db:add-demo`. Likewise `npm run db:backfill-audit`
+fills an empty activity log from the incident history that already exists (the seed does this itself). On a public deployment, change
 the admin password (Settings → Profile) so only you can sign in as admin.
 
 The other seeded users (`sarah@`, `alex@`, ... `@northstarlabs.io`) use `password123`.

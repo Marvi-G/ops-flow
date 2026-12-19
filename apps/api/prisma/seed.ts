@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { DEMO_EMAIL, DEMO_PASSWORD, ensureDemoUser } from './demo-user.js';
+import { backfillAudit } from './audit-history.js';
 
 const prisma = new PrismaClient();
 
@@ -552,6 +553,10 @@ async function main() {
   });
 
   console.log('✅ Created incident comments');
+
+  // The Activity page starts with the history the incidents already have
+  const activityCount = await backfillAudit(prisma, organization.id);
+  console.log(`✅ Created ${activityCount} activity entries`);
 
   console.log('\n🎉 Seed completed successfully!');
   console.log('\n📋 Test credentials:');

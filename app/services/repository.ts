@@ -17,12 +17,10 @@ import type {
   DashboardStats
 } from '~/types'
 
-import {
-  activityEvents as mockActivity,
-  notifications as mockNotifications
-} from './mock-data'
+import { notifications as mockNotifications } from './mock-data'
 import { api, ApiError } from './api'
 import {
+  mapAuditEvent,
   mapComment,
   mapIncident,
   mapOrganization,
@@ -36,6 +34,7 @@ import {
   serializeIncidentFilters
 } from './mappers'
 import type {
+  ApiAuditEvent,
   ApiIncident,
   ApiIncidentDetail,
   ApiMe,
@@ -239,10 +238,26 @@ export const teamRepository = {
   }
 }
 
+export interface ActivityFilters {
+  search?: string
+  userId?: string
+  resourceType?: ActivityEvent['resourceType'] | ''
+}
+
 export const activityRepository = {
-  async list(): Promise<ActivityEvent[]> {
-    await delay()
-    return [...mockActivity]
+  /** Newest first. Empty filters are left out of the request. */
+  async list(
+    filters: ActivityFilters = {},
+    pagination: Partial<PaginationState> = {}
+  ): Promise<{ data: ActivityEvent[], total: number }> {
+    const { data, meta } = await api.list<ApiAuditEvent>('/audit', {
+      page: pagination.page ?? 1,
+      pageSize: pagination.pageSize ?? 25,
+      search: filters.search?.trim() || undefined,
+      userId: filters.userId || undefined,
+      resourceType: filters.resourceType || undefined
+    })
+    return { data: data.map(mapAuditEvent), total: meta.total }
   }
 }
 

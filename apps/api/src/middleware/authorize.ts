@@ -24,6 +24,9 @@ export const PERMISSIONS = {
   MEMBERS_INVITE: 'members.invite',
   MEMBERS_MANAGE: 'members.manage',
 
+  // Activity log
+  AUDIT_READ: 'audit.read',
+
   // Settings
   SETTINGS_MANAGE: 'settings.manage',
 } as const;
@@ -47,6 +50,7 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     PERMISSIONS.MEMBERS_READ,
     PERMISSIONS.MEMBERS_INVITE,
     PERMISSIONS.MEMBERS_MANAGE,
+    PERMISSIONS.AUDIT_READ,
     PERMISSIONS.SETTINGS_MANAGE,
   ],
   member: [
@@ -59,12 +63,14 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     PERMISSIONS.SERVICES_READ,
     PERMISSIONS.SERVICES_MANAGE,
     PERMISSIONS.MEMBERS_READ,
+    PERMISSIONS.AUDIT_READ,
   ],
   viewer: [
     PERMISSIONS.INCIDENTS_READ,
     PERMISSIONS.PROJECTS_READ,
     PERMISSIONS.SERVICES_READ,
     PERMISSIONS.MEMBERS_READ,
+    PERMISSIONS.AUDIT_READ,
   ],
 };
 

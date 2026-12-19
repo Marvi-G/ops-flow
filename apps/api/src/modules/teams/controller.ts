@@ -37,7 +37,8 @@ export class TeamController {
       }
       const team = await teamService.create(
         req.sessionUser.organizationId,
-        req.body
+        req.body,
+        req.sessionUser.user.id
       );
       sendCreated(res, team);
     } catch (error) {
@@ -53,7 +54,8 @@ export class TeamController {
       const team = await teamService.update(
         req.sessionUser.organizationId,
         req.params.id as string,
-        req.body
+        req.body,
+        req.sessionUser.user.id
       );
       sendSuccess(res, team);
     } catch (error) {
@@ -68,7 +70,8 @@ export class TeamController {
       }
       await teamService.delete(
         req.sessionUser.organizationId,
-        req.params.id as string
+        req.params.id as string,
+        req.sessionUser.user.id
       );
       sendNoContent(res);
     } catch (error) {
@@ -84,7 +87,8 @@ export class TeamController {
       const team = await teamService.addMember(
         req.sessionUser.organizationId,
         req.params.id as string,
-        req.body
+        req.body,
+        req.sessionUser.user.id
       );
       sendCreated(res, team);
     } catch (error) {
@@ -101,7 +105,8 @@ export class TeamController {
         req.sessionUser.organizationId,
         req.params.id as string,
         req.params.userId as string,
-        req.body
+        req.body,
+        req.sessionUser.user.id
       );
       sendSuccess(res, team);
     } catch (error) {
@@ -117,7 +122,8 @@ export class TeamController {
       await teamService.removeMember(
         req.sessionUser.organizationId,
         req.params.id as string,
-        req.params.userId as string
+        req.params.userId as string,
+        req.sessionUser.user.id
       );
       sendNoContent(res);
     } catch (error) {

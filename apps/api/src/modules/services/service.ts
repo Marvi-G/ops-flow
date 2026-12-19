@@ -1,4 +1,5 @@
 import { serviceRepository } from './repository.js';
+import { recordAudit, humanize } from '../audit/record.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../infrastructure/errors.js';
 import type { CreateServiceInput, UpdateServiceInput } from './schemas.js';
 
@@ -33,27 +34,64 @@ export class ServiceService {
     }
   }
 
-  async create(organizationId: string, input: CreateServiceInput) {
+  async create(organizationId: string, input: CreateServiceInput, actorId: string) {
     await this.assertProject(organizationId, input.projectId);
     await this.assertNameFree(organizationId, input.name);
 
     const created = await serviceRepository.create(organizationId, input);
-    return this.findById(organizationId, created.id);
+    const service = await this.findById(organizationId, created.id);
+
+    await recordAudit({
+      organizationId,
+      userId: actorId,
+      action: 'created',
+      resourceType: 'service',
+      resourceId: service.id,
+      resourceLabel: service.name,
+    });
+
+    return service;
   }
 
-  async update(organizationId: string, id: string, input: UpdateServiceInput) {
-    await this.findById(organizationId, id);
+  async update(organizationId: string, id: string, input: UpdateServiceInput, actorId: string) {
+    const before = await this.findById(organizationId, id);
     await this.assertProject(organizationId, input.projectId);
     if (input.name) {
       await this.assertNameFree(organizationId, input.name, id);
     }
 
     await serviceRepository.update(organizationId, id, input);
-    return this.findById(organizationId, id);
+    const after = await this.findById(organizationId, id);
+
+    const base = {
+      organizationId,
+      userId: actorId,
+      resourceType: 'service' as const,
+      resourceId: id,
+      resourceLabel: after.name,
+    };
+
+    if (input.status !== undefined && input.status !== before.status) {
+      await recordAudit({
+        ...base,
+        action: 'changed status of',
+        details: `from ${humanize(before.status)} to ${humanize(input.status)}`,
+      });
+    }
+
+    const changed: string[] = [];
+    if (input.name !== undefined && input.name !== before.name) changed.push('name');
+    if (input.description !== undefined && input.description !== (before.description ?? '')) changed.push('description');
+    if (input.projectId !== undefined && input.projectId !== before.projectId) changed.push('project');
+    if (changed.length > 0) {
+      await recordAudit({ ...base, action: 'updated', details: `changed ${changed.join(', ')}` });
+    }
+
+    return after;
   }
 
-  async delete(organizationId: string, id: string) {
-    await this.findById(organizationId, id);
+  async delete(organizationId: string, id: string, actorId: string) {
+    const service = await this.findById(organizationId, id);
 
     // Incidents keep pointing at the services they affected, so deleting one would rewrite history
     const linked = await serviceRepository.countIncidents(organizationId, id);
@@ -65,6 +103,15 @@ export class ServiceService {
     }
 
     await serviceRepository.delete(organizationId, id);
+
+    await recordAudit({
+      organizationId,
+      userId: actorId,
+      action: 'deleted',
+      resourceType: 'service',
+      resourceId: id,
+      resourceLabel: service.name,
+    });
   }
 }
 
