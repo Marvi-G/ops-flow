@@ -31,7 +31,8 @@ model Organization {
   incidents   Incident[]
   auditLogs   AuditLog[]
   apiKeys     ApiKey[]
-  sessions    Session[]
+  sessions      Session[]
+  notifications Notification[]
 
   @@map("organizations")
 }
@@ -291,19 +292,21 @@ model IncidentEvent {
 // ============================================
 
 model Notification {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String   @map("user_id") @db.Uuid
-  title       String
-  description String?
-  type        String   // incident, assignment, mention, system
-  read        Boolean  @default(false)
-  link        String?
-  createdAt   DateTime @default(now()) @map("created_at")
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  title          String
+  description    String?
+  type           String   // incident, assignment, mention, system
+  read           Boolean  @default(false)
+  link           String?
+  createdAt      DateTime @default(now()) @map("created_at")
 
   // Relations
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId, read])
+  @@index([organizationId, userId, read])
   @@index([createdAt])
   @@map("notifications")
 }

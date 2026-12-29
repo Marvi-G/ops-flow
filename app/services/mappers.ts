@@ -4,6 +4,7 @@ import type {
   IncidentFilters,
   IncidentSeverity,
   IncidentStatus,
+  Notification,
   Organization,
   PaginationState,
   Project,
@@ -456,4 +457,19 @@ export function mapAuditEvent(e: ApiAuditEvent): ActivityEvent {
     details: e.details ?? undefined,
     createdAt: e.createdAt
   }
+}
+
+/** GET /api/notifications */
+export interface ApiNotification {
+  id: string
+  title: string
+  description: string | null
+  type: Notification['type']
+  read: boolean
+  link: string | null
+  createdAt: string
+}
+
+export function mapNotification(n: ApiNotification): Notification {
+  return { ...n, description: n.description ?? '', link: n.link ?? undefined }
 }

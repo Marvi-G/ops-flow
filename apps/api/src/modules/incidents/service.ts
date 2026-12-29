@@ -1,5 +1,6 @@
 import { incidentRepository } from './repository.js';
 import { recordAudit, humanize } from '../audit/record.js';
+import { notify } from '../notifications/notify.js';
 import { NotFoundError, ValidationError } from '../../infrastructure/errors.js';
 import type { CreateIncidentInput, UpdateIncidentInput, IncidentQueryInput } from './schemas.js';
 
@@ -45,6 +46,16 @@ export class IncidentService {
       resourceId: incident.id,
       resourceLabel: `INC-${incident.number}`,
       details: incident.title,
+    });
+
+    await notify({
+      organizationId,
+      actorId: userId,
+      recipientIds: [incident.assigneeId],
+      type: 'assignment',
+      title: `You were assigned INC-${incident.number}`,
+      description: incident.title,
+      link: `/incidents/${incident.id}`,
     });
 
     return incident;
@@ -105,6 +116,39 @@ export class IncidentService {
       await recordAudit({ ...base, action: 'edited', details: `changed ${humanize(changed.join(', '))}` });
     }
 
+    const link = `/incidents/${id}`;
+    const newAssignee =
+      input.assigneeId !== undefined && input.assigneeId !== before.assigneeId ? incident.assigneeId : null;
+
+    if (newAssignee) {
+      await notify({
+        organizationId,
+        actorId: userId,
+        recipientIds: [newAssignee],
+        type: 'assignment',
+        title: `You were assigned INC-${incident.number}`,
+        description: incident.title,
+        link,
+      });
+    }
+
+    const news: string[] = [];
+    if (input.status !== undefined && input.status !== before.status) news.push(`is now ${input.status}`);
+    if (input.severity !== undefined && input.severity !== before.severity) news.push(`is now ${input.severity} severity`);
+
+    if (news.length > 0) {
+      await notify({
+        organizationId,
+        actorId: userId,
+        // Someone who was only just assigned has been told above already
+        recipientIds: [incident.assigneeId, incident.createdById].filter((r) => r !== newAssignee),
+        type: 'incident',
+        title: `INC-${incident.number} ${news.join(' and ')}`,
+        description: incident.title,
+        link,
+      });
+    }
+
     return incident;
   }
 
@@ -125,6 +169,18 @@ export class IncidentService {
       resourceId: incidentId,
       resourceLabel: incident ? `INC-${incident.number}` : undefined,
     });
+
+    if (incident) {
+      await notify({
+        organizationId,
+        actorId: userId,
+        recipientIds: [incident.assigneeId, incident.createdById, ...incident.comments.map((c) => c.userId)],
+        type: 'incident',
+        title: `${comment.user.name} commented on INC-${incident.number}`,
+        description: body.length > 140 ? `${body.slice(0, 137)}...` : body,
+        link: `/incidents/${incidentId}`,
+      });
+    }
 
     return comment;
   }

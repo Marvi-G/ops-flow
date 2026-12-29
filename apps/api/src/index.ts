@@ -20,6 +20,8 @@ import projectRoutes from './modules/projects/routes.js';
 import serviceRoutes from './modules/services/routes.js';
 import incidentRoutes from './modules/incidents/routes.js';
 import auditRoutes from './modules/audit/routes.js';
+import notificationRoutes from './modules/notifications/routes.js';
+import dashboardRoutes from './modules/dashboard/routes.js';
 
 // Load configuration
 const config = loadConfig();
@@ -97,6 +99,8 @@ app.use('/api/projects', projectRoutes);
 app.use('/api/services', serviceRoutes);
 app.use('/api/incidents', incidentRoutes);
 app.use('/api/audit', auditRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 
 // Error handling
 app.use(notFoundHandler);

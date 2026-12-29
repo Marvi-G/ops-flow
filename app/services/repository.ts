@@ -17,12 +17,12 @@ import type {
   DashboardStats
 } from '~/types'
 
-import { notifications as mockNotifications } from './mock-data'
 import { api, ApiError } from './api'
 import {
   mapAuditEvent,
   mapComment,
   mapIncident,
+  mapNotification,
   mapOrganization,
   mapOrgUser,
   mapProject,
@@ -38,6 +38,7 @@ import type {
   ApiIncident,
   ApiIncidentDetail,
   ApiMe,
+  ApiNotification,
   ApiOrganization,
   ApiOrgUser,
   ApiProject,
@@ -78,10 +79,6 @@ export interface TeamInput {
   name: string
   description?: string
   onCallStatus?: Team['onCallStatus']
-}
-
-function delay(ms = 200): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms))
 }
 
 /** A missing record (404) or a malformed id (422) means "not found", not a failure. */
@@ -261,10 +258,19 @@ export const activityRepository = {
   }
 }
 
+/** Your own notifications in the current organization. */
 export const notificationRepository = {
-  async list(): Promise<Notification[]> {
-    await delay()
-    return [...mockNotifications]
+  async list(): Promise<{ items: Notification[], unreadCount: number }> {
+    const data = await api.get<{ items: ApiNotification[], unreadCount: number }>('/notifications')
+    return { items: data.items.map(mapNotification), unreadCount: data.unreadCount }
+  },
+
+  async markRead(id: string): Promise<void> {
+    await api.patch(`/notifications/${id}/read`)
+  },
+
+  async markAllRead(): Promise<void> {
+    await api.post('/notifications/read-all')
   }
 }
 
@@ -317,29 +323,7 @@ export const organizationRepository = {
 export const ACTIVE_INCIDENT_STATUSES: IncidentStatus[] = ['investigating', 'identified', 'monitoring']
 
 export const dashboardRepository = {
-  /**
-   * Built from the incident and service endpoints until a dedicated stats endpoint
-   * exists (Phase 9). "Services affected" looks at the 100 most recent active incidents.
-   */
   async getStats(): Promise<DashboardStats> {
-    const status = ACTIVE_INCIDENT_STATUSES.join(',')
-    const [active, critical, services] = await Promise.all([
-      api.list<ApiIncident>('/incidents', { status, pageSize: 100 }),
-      api.list<ApiIncident>('/incidents', { status, severity: 'critical', pageSize: 1 }),
-      api.get<ApiService[]>('/services')
-    ])
-
-    // Services that were never measured report 0 and shouldn't drag the average down
-    const measured = services.map(s => Number(s.uptime)).filter(uptime => uptime > 0)
-    const uptime = measured.length
-      ? Math.round((measured.reduce((sum, value) => sum + value, 0) / measured.length) * 100) / 100
-      : 0
-
-    return {
-      activeIncidents: active.meta.total,
-      criticalIncidents: critical.meta.total,
-      servicesAffected: new Set(active.data.flatMap(incident => incident.services.map(s => s.id))).size,
-      uptime
-    }
+    return api.get<DashboardStats>('/dashboard/stats')
   }
 }

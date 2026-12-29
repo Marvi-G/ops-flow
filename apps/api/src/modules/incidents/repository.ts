@@ -364,10 +364,19 @@ export class IncidentRepository {
     return { ...result, services: result.services.map((is) => is.service) };
   }
 
-  /** Just enough to name the incident in the activity log. */
+  /** Just enough to name the incident and know who is involved in it. */
   async findSummary(organizationId: string, id: string) {
     const db = getDatabase();
-    return db.incident.findFirst({ where: { id, organizationId }, select: { id: true, number: true } });
+    return db.incident.findFirst({
+      where: { id, organizationId },
+      select: {
+        id: true,
+        number: true,
+        assigneeId: true,
+        createdById: true,
+        comments: { select: { userId: true } },
+      },
+    });
   }
 
   async addComment(organizationId: string, incidentId: string, userId: string, body: string) {

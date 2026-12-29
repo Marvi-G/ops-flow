@@ -5,6 +5,21 @@ import { formatRelativeTime } from '~/utils'
 const sessionStore = useSessionStore()
 const router = useRouter()
 const isOpen = ref(false)
+const route = useRoute()
+
+// Refreshed when the app loads, on every page change and when the bell is opened.
+// Arriving while you sit on one page is Phase 10 (real-time).
+onMounted(() => sessionStore.fetchNotifications())
+watch(() => route.path, () => sessionStore.fetchNotifications())
+watch(isOpen, (open) => {
+  if (open) sessionStore.fetchNotifications()
+})
+
+function openNotification(id: string, link?: string) {
+  isOpen.value = false
+  sessionStore.markRead(id)
+  if (link) router.push(link)
+}
 
 const typeIcons: Record<string, string> = {
   incident: 'i-lucide-alert-triangle',
@@ -49,7 +64,7 @@ const typeIcons: Record<string, string> = {
               'flex w-full gap-3 px-3 py-2.5 text-left transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-200',
               !notif.read ? 'bg-primary-50/40 dark:bg-primary-50/10' : ''
             ]"
-            @click="router.push(notif.link || '/'); isOpen = false"
+            @click="openNotification(notif.id, notif.link)"
           >
             <UIcon
               :name="typeIcons[notif.type] || 'i-lucide-bell'"

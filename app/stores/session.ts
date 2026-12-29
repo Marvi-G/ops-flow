@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import type { User, Organization, Notification } from '~/types'
-import { notifications as mockNotifications } from '~/services/mock-data'
 import { api, ApiError } from '~/services/api'
+import { notificationRepository } from '~/services/repository'
 import { mapSession, type ApiMe, type ApiOrganization } from '~/services/mappers'
 
 // Components read user/organization without null checks. The auth middleware keeps
@@ -16,18 +16,17 @@ export const useSessionStore = defineStore('session', () => {
   const user = ref<User>(emptyUser())
   const organization = ref<Organization>(emptyOrganization())
   const allOrganizations = ref<Organization[]>([])
-  // Notifications stay on mock data until the notifications module exists (Phase 9)
-  const notificationsList = ref<Notification[]>([...mockNotifications])
+  const notificationsList = ref<Notification[]>([])
+  // Comes from the server: it also counts unread ones older than the list shows
+  const unreadCount = ref(0)
 
   const isAuthenticated = ref(false)
   // True once fetchMe() has run, so the middleware only checks the session once per load
   const initialized = ref(false)
 
-  const unreadCount = computed(() =>
-    notificationsList.value.filter(n => !n.read).length
-  )
-
   function reset() {
+    notificationsList.value = []
+    unreadCount.value = 0
     user.value = emptyUser()
     organization.value = emptyOrganization()
     allOrganizations.value = []
@@ -83,6 +82,8 @@ export const useSessionStore = defineStore('session', () => {
   async function switchOrganization(orgId: string) {
     await api.post('/auth/switch-organization', { organizationId: orgId })
     await fetchMe()
+    // The other organization has its own notifications
+    await fetchNotifications()
   }
 
   function setUserName(name: string) {
@@ -95,8 +96,37 @@ export const useSessionStore = defineStore('session', () => {
     allOrganizations.value = allOrganizations.value.map(o => o.id === updated.id ? updated : o)
   }
 
-  function markAllRead() {
-    notificationsList.value.forEach(n => { n.read = true })
+  // The bell is a side feature: if any of these fail, the page carries on as it was
+  async function fetchNotifications() {
+    try {
+      const { items, unreadCount: unread } = await notificationRepository.list()
+      notificationsList.value = items
+      unreadCount.value = unread
+    } catch {
+      // Keep what is already shown
+    }
+  }
+
+  async function markRead(id: string) {
+    const notification = notificationsList.value.find(n => n.id === id)
+    if (!notification || notification.read) return
+    try {
+      await notificationRepository.markRead(id)
+      notification.read = true
+      unreadCount.value = Math.max(0, unreadCount.value - 1)
+    } catch {
+      // It stays unread and can be clicked again
+    }
+  }
+
+  async function markAllRead() {
+    try {
+      await notificationRepository.markAllRead()
+      notificationsList.value.forEach(n => { n.read = true })
+      unreadCount.value = 0
+    } catch {
+      // Nothing changes, so the button stays available
+    }
   }
 
   return {
@@ -114,6 +144,8 @@ export const useSessionStore = defineStore('session', () => {
     switchOrganization,
     setOrganization,
     setUserName,
+    fetchNotifications,
+    markRead,
     markAllRead
   }
 })
